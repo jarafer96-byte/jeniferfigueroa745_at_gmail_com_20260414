@@ -1,10 +1,10 @@
 (function() {
   const API_BASE = 'https://mpagina.onrender.com';
   const backendRoutes = [
-    '/api/', '/pagar', '/verificar-stock', '/login-admin',
+    '/pagar', '/verificar-stock', '/login-admin',
     '/guardar-producto', '/eliminar-producto', '/subir-foto',
     '/conectar_mp', '/actualizar-stock-talle', '/guardar-talles-stock',
-    '/callback_mp', '/api/csrf-token',
+    '/callback_mp',
     '/ca/cotizar', '/ca/guardar-remitente', '/ca/guardar-credenciales',
     '/ca/validar', '/ca/crear-orden', '/ca/cancelar-orden',
     '/ca/rotulos', '/ca/historial', '/ca/sucursales'
@@ -39,26 +39,7 @@
     window.adminToken = null;
   }
 
-  // --- CSRF (opcional, solo si el backend lo exige) ---
-  async function loadCSRFToken() {
-    if (!window.modoAdmin) {
-      window.CSRF_TOKEN = null;
-      return null;
-    }
-    try {
-      const res = await fetch(API_BASE + '/api/csrf-token');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      window.CSRF_TOKEN = data.csrf_token;
-      return window.CSRF_TOKEN;
-    } catch(e) {
-      console.error('Error al obtener CSRF token', e);
-      window.CSRF_TOKEN = null;
-      return null;
-    }
-  }
-
-  // --- Interceptor fetch modificado ---
+  // --- Interceptor fetch (sin CSRF) ---
   const originalFetch = window.fetch;
   window.fetch = function(url, options = {}) {
     options.headers = options.headers || {};
@@ -67,18 +48,21 @@
     const isRelative = !url.startsWith('http://') && !url.startsWith('https://');
     
     if (isRelative) {
-      // ⭐ Excluir /api/productos de la redirección cuando NO hay token de admin
-      const isProductosAPI = url === '/api/productos' || url.startsWith('/api/productos?');
+      const isStatic = url.match(/\.(css|js|png|jpg|jpeg|gif|svg|webp|ico|woff2?|ttf|eot)$/i) ||
+                       url.startsWith('/static/') ||
+                       url.startsWith('/img/');
       
-      if (isProductosAPI && !window.adminToken) {
-        // Mantener URL relativa para que Cloudflare Pages aplique caché edge
-        finalUrl = url;
+      if (window.modoAdmin) {
+        // Admin: todas las rutas /api/ van al backend
+        if (!isStatic && url.startsWith('/api/')) {
+          finalUrl = API_BASE + url;
+        }
       } else {
-        // Para el resto de rutas de backend, redirigir a Render
+        // Público: solo rutas específicas van al backend (excluyendo /api/productos)
         const shouldProxy = backendRoutes.some(route =>
           url === route || (route.endsWith('/') && url.startsWith(route))
         );
-        if (shouldProxy) {
+        if (!isStatic && shouldProxy) {
           finalUrl = API_BASE + url;
         }
       }
@@ -94,24 +78,18 @@
       options.headers['Authorization'] = `Bearer ${window.adminToken}`;
     }
     
-    // CSRF (si existe)
-    if (window.modoAdmin && window.CSRF_TOKEN) {
-      options.headers['X-CSRF-Token'] = window.CSRF_TOKEN;
-    }
-    
     // No enviamos cookies porque usamos JWT
     options.credentials = 'omit';
     
     return originalFetch(finalUrl, options);
   };
 
+  // Carga de admin.js si es necesario
   if (window.modoAdmin && !window.adminScriptLoaded) {
     window.adminScriptLoaded = true;
-    loadCSRFToken().then(() => {
-        const script = document.createElement('script');
-        script.src = 'static/js/admin.js';
-        script.defer = true;
-        document.head.appendChild(script);
-    });
+    const script = document.createElement('script');
+    script.src = 'static/js/admin.js';
+    script.defer = true;
+    document.head.appendChild(script);
   }
 })();
