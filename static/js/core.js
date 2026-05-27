@@ -179,68 +179,7 @@ function mostrarSkeletons() {
 
 mostrarSkeletons();
 
-fetch(urlProductos)
-  .then(r => {
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    return r.json();
-  })
-  .then(lista => {
-    const productosOrdenados = Array.isArray(lista) ? lista : [];
-  
-    productosOrdenados.sort((a, b) => {
-      const stockA = (a.stock_por_talle && Object.values(a.stock_por_talle).some(v => v > 0)) || 
-                     (a.stock && a.stock > 0);
-      const stockB = (b.stock_por_talle && Object.values(b.stock_por_talle).some(v => v > 0)) || 
-                     (b.stock && b.stock > 0);
-      
-      if (stockA && !stockB) return -1;
-      if (!stockA && stockB) return 1;
-      
-      return (a.precio || 0) - (b.precio || 0);
-    });
-    
-    window.todosLosProductos = productosOrdenados;
-
-    const cont = document.getElementById("productos");
-    const contGrupos = document.getElementById("panelGrupos");
-    const contSub = document.getElementById("panelSubcategorias");
-
-    if (!cont) return;
-
-    const grupos = [...new Set(window.todosLosProductos.map(p => p.grupo).filter(Boolean))];
-
-    if (contGrupos) {
-      contGrupos.innerHTML = ""; 
-      grupos.forEach(g => {
-        const btn = document.createElement("button");
-        btn.className = "btn-grupo";
-        btn.textContent = g;
-        btn.addEventListener("click", (e) => {
-          mostrarGrupo(g, e);
-        });
-        contGrupos.appendChild(btn);
-      });
-    }
-
-    const primerGrupo = grupos[0];
-    const subgruposPrimer = [...new Set(window.todosLosProductos
-      .filter(p => p.grupo === primerGrupo)
-      .map(p => p.subgrupo).filter(Boolean))];
-
-    if (primerGrupo) {
-      if (subgruposPrimer.length > 0) {
-        filtrarSubcategoria(primerGrupo, subgruposPrimer[0]);
-      } else {
-        mostrarGrupo(primerGrupo, null, true);
-      }
-    }
-  })
-  .catch(err => {
-    cargaCompleta = true;
-    const cont = document.getElementById("productos");
-    if (cont) cont.innerHTML = "<p class='text-danger text-center'>Error al cargar productos. Intenta de nuevo.</p>";
-  });
-
+mostrarSkeletons();
 
 
 function renderPagina(pagina, productos) {
